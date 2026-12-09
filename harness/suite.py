@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from typing import List
 
-from harness import level_table, synth_parse, wave_parse
+from harness import level_table, synth_parse, wave_parse, ec_parse
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "data" / "runs"
@@ -20,29 +20,40 @@ def _run(script: str) -> tuple[bool, str]:
         cwd=str(ROOT),
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=300,
     )
     text = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
     return proc.returncode == 0, text
 
 
 def run_simulation() -> dict:
-    ok, log = _run("run_sim.sh")
-    lines = [ln for ln in log.splitlines() if ln.strip()][-14:]
+    proc_ok, log = _run("run_sim.sh")
+    ec = ec_parse.ec_gate()
+    banner = wave_parse.sim_banner()
+    main_ok = banner == "TB_PASS"
+    marks_ok = level_table.marks_ok()
+    ok = bool(proc_ok and main_ok and marks_ok and ec["ok"])
+    tail = [ln for ln in log.splitlines() if ln.strip()][-10:]
+    lines = list(ec["lines"][:6])
+    lines.append("—— 仿真日志尾部（data/runs/sim.log）——")
+    lines.extend(tail or ["（无输出）"])
+    ec_rows = [[r[0], f"{r[2]}｜{r[1]}"] for r in ec["rows"]]
     return {
         "title": "波形节选",
-        "summary": "六组激励与水位刻度激励均通过" if ok else "波形节选未通过",
-        "lines": lines or ["（无输出）"],
+        "summary": "六组激励、水位刻度与空载同拍双档均通过" if ok else "波形节选存在未通过项",
+        "lines": lines,
         "table": {
             "headers": ["项", "结果"],
             "rows": [
-                ["主激励", "通过" if ok else "失败"],
-                ["水位刻度激励", "通过" if ok else "失败"],
-                ["标记", wave_parse.sim_banner()],
+                ["主激励", "通过" if main_ok else "失败"],
+                ["水位刻度激励", "通过" if marks_ok else "失败"],
+                ["标记", banner],
+                *ec_rows,
             ],
         },
         "ok": ok,
         "log": log,
+        "ec": ec,
     }
 
 
@@ -71,17 +82,39 @@ def run_synth() -> dict:
 
 def scoreboard_view() -> dict:
     rows = wave_parse.scenario_rows()
+    ec = ec_parse.ec_gate()
+    rows.append(["EC1", "空载同拍·存转发档：当拍读口不见新字，之后读一次见到",
+                 "过" if ec["store_ok"] else "否"])
+    rows.append(["EC2", "空载同拍·直通档：当拍读口等于写入，字节旁路且不重复入账",
+                 "过" if ec["cut_ok"] else "否"])
+    rows.append(["EC3", "同一夹具两档可见性整段相反；甲乙不串字；翻面后非空稳态仍过",
+                 "过" if ec["ok"] else "否"])
     ok = all(r[2] == "过" for r in rows) if rows else False
     banner = wave_parse.sim_banner()
     return {
         "title": "读写对拍",
-        "summary": "激励与期望队列对齐" if ok else "尚未通过对拍（请先跑波形节选）",
+        "summary": "激励与期望队列对齐，空载同拍两档对外一致" if ok else "尚未通过对拍（请先跑波形节选）",
         "lines": [
-            "对拍内容覆盖顺序灌排、交替读写、空读满写、中途复位、阈值灯位与同拍读写。",
+            "对拍内容覆盖顺序灌排、交替读写、空读满写、中途复位、阈值灯位与同拍读写保序。",
+            "空载同拍新增双档：直通当拍 rd_data=wr_data 且不入体；存转发当拍不见新字、之后读见；两档向量相反。",
             f"最近仿真标记：{banner}",
+            f"空载同拍对外核对：{'EC_GATE_PASS' if ec['ok'] else 'EC_GATE_FAIL'}",
         ],
         "table": {"headers": ["序号", "用例", "状态"], "rows": rows},
         "ok": ok,
+    }
+
+
+def empty_collision_view() -> dict:
+    ec = ec_parse.ec_gate()
+    return {
+        "title": "空载同拍",
+        "summary": "空队列写读撞拍：直通/存转发两档在同一夹具上可见性整段相反"
+                   if ec["ok"] else "空载同拍双档核对未通过",
+        "lines": ec["lines"],
+        "table": {"headers": ["检查项", "结果与证据"], "rows":
+                  [[r[0], f"{r[2]}｜{r[1]}"] for r in ec["rows"]]},
+        "ok": ec["ok"],
     }
 
 
@@ -171,14 +204,17 @@ def run_suite() -> dict:
     board = scoreboard_view()
     flags = flags_view()
     levels = level_view()
+    ec = ec_parse.ec_gate()
     parts: List[str] = [
         f"波形节选：{'过' if sim['ok'] else '否'}",
         f"综合体检：{'过' if syn['ok'] else '否'}",
         f"读写对拍：{'过' if board['ok'] else '否'}",
         f"满空灯位：{'过' if flags['ok'] else '否'}",
         f"水位刻度：{'过' if levels['ok'] else '否'}",
+        f"空载同拍双档：{'过' if ec['ok'] else '否'}",
     ]
-    ok = bool(sim["ok"] and syn["ok"] and board["ok"] and flags["ok"] and levels["ok"])
+    ok = bool(sim["ok"] and syn["ok"] and board["ok"] and flags["ok"]
+              and levels["ok"] and ec["ok"])
     return {
         "title": "合取总评",
         "summary": "全部通过" if ok else "未全部通过",

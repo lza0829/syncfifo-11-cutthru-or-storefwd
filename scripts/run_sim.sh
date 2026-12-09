@@ -17,4 +17,17 @@ iverilog -g2012 -I rtl -o "$OUT/tb_level_marks.vvp" \
 vvp "$OUT/tb_level_marks.vvp" | tee "$OUT/marks.log"
 grep -q "MARKS_PASS" "$OUT/marks.log"
 
+# Empty same-beat collision: both gears (store-forward + cut-through),
+# dual queues A/B isolation, once-only accounting, opposite visibility.
+sh "$ROOT/scripts/run_empty_collision.sh"
+
+# Carry the collision markers and the external consistency verdict onto the
+# main waveform-excerpt log so the 波形节选 surface and the 对拍 view share
+# exactly the same same-beat visibility verdict.
+{
+  echo "---- EMPTY SAME-BEAT COLLISION (dual gear) ----"
+  cat "$OUT/empty_collision.log"
+  PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" python3 -m harness.ec_parse 2>&1 || true
+} >> "$OUT/sim.log"
+
 echo "SIM_SUITE_PASS" | tee -a "$OUT/sim.log"

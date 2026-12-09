@@ -1,7 +1,12 @@
 `timescale 1ns/1ps
 `include "../rtl/fifo_params.vh"
 
-module tb_sync_fifo;
+module tb_sync_fifo #(
+    // 0 = store-forward empty-collision path (default legacy behavior),
+    // 1 = cut-through empty-collision path. Flip with
+    //   iverilog -Ptb_sync_fifo.EC_MODE=1 ...
+    parameter integer EC_MODE = 0
+);
     localparam integer DATA_W = `FIFO_DATA_W;
     localparam integer DEPTH  = `FIFO_DEPTH;
     localparam integer ADDR_W = `FIFO_ADDR_W;
@@ -35,7 +40,8 @@ module tb_sync_fifo;
         .DEPTH(DEPTH),
         .ADDR_W(ADDR_W),
         .AF_LEVEL(AF_LVL),
-        .AE_LEVEL(AE_LVL)
+        .AE_LEVEL(AE_LVL),
+        .EMPTY_COLLISION_MODE(EC_MODE)
     ) dut (
         .clk(clk),
         .rst_n(rst_n),
@@ -244,10 +250,10 @@ module tb_sync_fifo;
         end
 
         if (errors == 0) begin
-            $display("TB_PASS scenarios=6");
+            $display("TB_PASS scenarios=6 ec_mode=%0d", EC_MODE);
             $display("LEVEL_MARKS_OK=%0d", level_marks_ok);
         end else begin
-            $display("TB_FAIL errors=%0d", errors);
+            $display("TB_FAIL errors=%0d ec_mode=%0d", errors, EC_MODE);
             $display("LEVEL_MARKS_OK=%0d", level_marks_ok);
         end
         $finish;

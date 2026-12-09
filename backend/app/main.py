@@ -64,6 +64,11 @@ def api_scoreboard():
     return ui_only(suite.scoreboard_view())
 
 
+@app.get("/api/empty-collision")
+def api_empty_collision():
+    return ui_only(suite.empty_collision_view())
+
+
 @app.get("/api/flags")
 def api_flags():
     return ui_only(suite.flags_view())

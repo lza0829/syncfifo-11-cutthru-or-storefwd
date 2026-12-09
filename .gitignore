@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Frontend local installs / build output (the frontend Docker build excludes
+# these via frontend/.dockerignore and reinstalls inside the image)
+frontend/node_modules/
+frontend/dist/
+
+# Local scratch
+/tmp/
+*.tmp

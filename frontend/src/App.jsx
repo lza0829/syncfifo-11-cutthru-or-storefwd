@@ -14,6 +14,7 @@ async function api(path, opts) {
 const NAV = [
   ["/", "器件一览"],
   ["/wave", "波形节选"],
+  ["/empty-collision", "空载同拍"],
   ["/scoreboard", "读写对拍"],
   ["/flags", "满空灯位"],
   ["/levels", "水位刻度"],
@@ -122,6 +123,11 @@ function ScorePage() {
   return <Board title="读写对拍" data={data} err={err} busy={busy} onRefresh={load} />;
 }
 
+function EmptyCollisionPage() {
+  const { data, err, busy, load } = useUi("/api/empty-collision");
+  return <Board title="空载同拍" data={data} err={err} busy={busy} onRefresh={load} />;
+}
+
 function FlagsPage() {
   const { data, err, busy, load } = useUi("/api/flags");
   return <Board title="满空灯位" data={data} err={err} busy={busy} onRefresh={load} />;
@@ -206,6 +212,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<CatalogPage />} />
         <Route path="/wave" element={<WavePage />} />
+        <Route path="/empty-collision" element={<EmptyCollisionPage />} />
         <Route path="/scoreboard" element={<ScorePage />} />
         <Route path="/flags" element={<FlagsPage />} />
         <Route path="/levels" element={<LevelsPage />} />
